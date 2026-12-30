@@ -4,10 +4,11 @@ export const DECISIONS = [
   ["pages","Which pages or screens do you need?","Sets the size of the work",/\b(pages?|screens?)\b/i],
   ["features","What must visitors be able to do?","Sets what gets built",/\b(form|login|payments?|booking|cart|search|chat|menu|gallery|order|accounts?|sign[ -]?up|pay|checkout)\b/i],
   ["constraint","Is this a firm limit?","It changes what must not be built",/(?!)/],
-  ["purpose","What is the main goal, and who is it for?","Guides design choices",/\b(so that|goal|customers|audience|to (sell|show|book|get))\b/i],
-  ["content","Who will provide the text and images, and by when?","Late content delays delivery",/\b(send|provide|supply|write|share)\b/i],
-  ["acceptance","What must work before you accept it as done?","Prevents handover disputes",/\b(done|accept|complete when|sign.?off)\b/i],
   ["deadline","What is the latest date you need it live?","Decides what fits",/\b((\d+|one|two|three|four|five|six)\s*(days?|weeks?|months?)|\d{1,2}(st|nd|rd|th)|jan|feb|march|april|may \d|june|july|aug|sept?|oct|nov|dec|monday|tuesday|wednesday|thursday|friday|saturday|sunday)/i],
+  ["purpose","What is the main goal, and who is it for?","Guides design choices",/\b(so that|goal|customers|audience|to (sell|show|book|get))\b/i],
+  ["content","Who will provide the photos and images, and by when?","Late images delay delivery",/\b(send|provide|suppl\w+|share|take|create)s?\b.*\b(photos?|images?|logo|content)\b/i],
+  ["copy","Who will write the text, such as descriptions, prices and contact details, and by when?","Pages cannot be finished without it",/\b(send|provide|suppl\w+|share|write)s?\b.*\b(text|copy|prices?|descriptions?|content)\b/i],
+  ["acceptance","What must work before you accept it as done?","Prevents handover disputes",/\b(done|accept|complete when|sign.?off)\b/i],
   ["approval","Who reviews and approves the work?","Avoids blocked handovers",/\b(approve|review|sign.?off)/i],
   ["hosting","Who handles hosting and the domain?","Needed to go live",/\b(hosting|domain)\b/i],
   ["budget","What budget range should we plan for?","Limits the options",/(₹|\$|\brs\.?\s?\d|\bbudget\b)/i],
@@ -15,7 +16,7 @@ export const DECISIONS = [
 ] as const;
 export type Topic = (typeof DECISIONS)[number][0];
 export const TOPICS = DECISIONS.map(d => d[0]) as [Topic, ...Topic[]];
-export type Point = { id: string; topic: Topic; text: string; quote: string; start: number; end: number; label: Label; reason: string; answer?: string; edited?: boolean; conflict?: boolean };
+export type Point = { id: string; topic: Topic; text: string; quote: string; start: number; end: number; label: Label; reason: string; answer?: string; edited?: boolean; conflict?: boolean; demo?: boolean; history?: string[] };
 export type Raw = { topic: Topic; quote: string; label: "Confirmed" | "Unclear"; reason: string };
 
 export const VAGUE = /\b(modern|simple|asap|quickly|fast|soon|nice|clean|professional|attractive|stylish|sleek|cool|great|good|better|basic|some|several|a few|etc|maybe|might|may be|probably|possibly|perhaps|if possible|or so|around|something like|whatever|later|user.friendly|urgent|urgently|tomorrow|next (week|month)|not sure|not yet)\b/i;
@@ -45,12 +46,37 @@ const sameMaterial = (a: string, b: string) => KINDS.some(k => k.test(a) && k.te
 function flag(a: Point, b: Point) {
   for (const [p, other] of [[a, b], [b, a]]) Object.assign(p, { label: "Unclear", conflict: true, reason: `Conflicts with “${other.quote}”. Ask the client which applies.` });
 }
+const MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec";
+const NUMBERS = ["one","two","three","four","five","six"];
+/** Reads a deadline as a calendar date or a time window; null when it cannot be read reliably. */
+export function readDeadline(s: string): { day?: number; month?: string; window?: number } | null {
+  const t = s.toLowerCase();
+  const span = t.match(/\b(\d+|one|two|three|four|five|six)\s*(day|week|month)s?\b/);
+  if (span) return { window: (NUMBERS.indexOf(span[1]) + 1 || Number(span[1])) * (span[2] === "day" ? 1 : span[2] === "week" ? 7 : 30) };
+  const next = t.match(/\bnext (week|month)\b/);
+  if (next) return { window: next[1] === "week" ? 7 : 30 };
+  const a = t.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTHS})`));
+  const b = t.match(new RegExp(`\\b(${MONTHS})[a-z]*\\s+(\\d{1,2})\\b`));
+  if (a) return { day: Number(a[1]), month: a[2] };
+  if (b) return { day: Number(b[2]), month: b[1] };
+  const d = t.match(/\b(\d{1,2})(st|nd|rd|th)\b/);
+  return d ? { day: Number(d[1]) } : null;
+}
+function compareDeadlines(a: string, b: string): "same" | "differ" | "unsure" {
+  const x = readDeadline(a), y = readDeadline(b);
+  if (x?.window && y?.window) return x.window === y.window ? "same" : "differ";
+  if (x?.day && y?.day) return x.day === y.day && (!x.month || !y.month || x.month === y.month) ? "same" : "differ";
+  return "unsure";
+}
 function findConflicts(points: Point[]) {
   const real = points.filter(p => p.quote);
   for (const a of real) for (const b of real) {
     if (a === b) continue;
     const excluded = a.topic === "constraint" && b.topic !== "constraint" && THINGS.some(w => w.test(a.quote) && w.test(b.quote));
-    const dates = a.topic === "deadline" && b.topic === "deadline" && !a.quote.toLowerCase().includes(b.quote.toLowerCase()) && !b.quote.toLowerCase().includes(a.quote.toLowerCase());
+    const both = a.topic === "deadline" && b.topic === "deadline" && !a.quote.includes(b.quote) && !b.quote.includes(a.quote);
+    const compared = both ? compareDeadlines(a.quote, b.quote) : "same";
+    if (compared === "unsure" && !a.conflict) Object.assign(a, { label: "Unclear", reason: "Check that the deadlines in this request agree." });
+    const dates = compared === "differ";
     if (excluded || dates || (CLIENT_MAKES.test(a.quote) && BUILDER_MAKES.test(b.quote) && sameMaterial(a.quote, b.quote))) flag(a, b);
   }
 }
@@ -95,7 +121,8 @@ export function addMissing(points: Point[]): Point[] {
 const DETECT: Partial<Record<Topic, RegExp>> = {
   purpose: /\bfor (my|our|a|an|the)\b|\b(goal|customers|audience|sell|show)\b/i,
   constraint: NEG,
-  content: /\b(content|photos?|images?|text|logo|send|provide|suppl\w+|writes?)\b/i,
+  content: /\b(content|photos?|images?|logo)\b/i,
+  copy: /\b(content|text|copy|prices?|descriptions?)\b/i,
   deadline: /\b(asap|urgent\w*|quickly|soon|tomorrow|deadline|launch|deliver|next (week|month)|(\d+|one|two|three|four|five|six)\s*(days?|weeks?|months?)|\d{1,2}(st|nd|rd|th))\b/i,
 };
 /** Small spans, so a vague word in one phrase does not taint its neighbours. Negated lists stay whole. */
@@ -117,26 +144,28 @@ export function scopeChecks(points: Point[]): string[] {
 }
 export const canConfirm = (p: Point) => !!p.quote && !p.edited && !p.conflict && p.text === p.quote && !VAGUE.test(p.quote);
 export const confirm = (p: Point): Point => canConfirm(p) ? { ...p, label: "Confirmed" } : p;
-export const applyAnswer = (p: Point, answer: string): Point => answer.trim() ? { ...p, answer: answer.trim(), label: "Answered" } : p;
+export const applyAnswer = (p: Point, answer: string, demo = false): Point => answer.trim() ? { ...p, answer: answer.trim(), demo, label: "Answered" } : p;
+/** Reopening keeps the old answer in the history. */
+export const reopen = (p: Point): Point => ({ ...p, history: p.answer ? [...(p.history ?? []), p.demo ? `${p.answer} [sample]` : p.answer] : p.history, answer: undefined, demo: false, label: p.quote ? "Unclear" : "Missing" });
 export const editText = (p: Point, text: string): Point => ({ ...p, text, edited: true, label: p.quote ? "Unclear" : "Missing", answer: undefined });
 export const isOpen = (p: Point) => p.label === "Unclear" || p.label === "Missing";
 const rank = (t: Topic) => TOPICS.indexOf(t);
 export function questions(points: Point[]) {
   return points.filter(isOpen).sort((a, b) => rank(a.topic) - rank(b.topic))
     .filter((p, i, all) => all.findIndex(x => x.topic === p.topic) === i).slice(0, 5)
-    .map(p => { const [, q, why] = DECISIONS[rank(p.topic)]; return { id: p.id, q: (p.quote ? `You wrote “${p.quote}”. ` : "") + q, why, priority: rank(p.topic) < 4 ? "High" : rank(p.topic) < 8 ? "Medium" : "Low" }; });
+    .map(p => { const [, q, why] = DECISIONS[rank(p.topic)]; return { id: p.id, q: (p.quote ? `You wrote “${p.quote}”. ` : "") + q, why, priority: rank(p.topic) < 4 ? "High" : rank(p.topic) < 9 ? "Medium" : "Low" }; });
 }
-export const TITLES: Record<Topic, string> = { pages: "Pages", features: "Features", constraint: "Exclusions and limits", purpose: "Purpose", content: "Content", acceptance: "Acceptance criteria", deadline: "Deadline", approval: "Approval", hosting: "Hosting and domain", budget: "Budget", other: "Other" };
+export const TITLES: Record<Topic, string> = { pages: "Pages", features: "Features", constraint: "Exclusions and limits", purpose: "Purpose", content: "Photos and images", copy: "Written text", acceptance: "Acceptance criteria", deadline: "Deadline", approval: "Approval", hosting: "Hosting and domain", budget: "Budget", other: "Other" };
 export function brief(points: Point[]) {
   const section = (title: string, label: Label, line: (p: Point) => string) => {
     const rows = points.filter(p => p.label === label).sort((a, b) => rank(a.topic) - rank(b.topic)).map(p => `  • ${TITLES[p.topic]}: ${line(p)}`);
     return [title.toUpperCase(), ...(rows.length ? rows : ["  • None"]), ""];
   };
   const note = (p: Point) => p.edited ? ` (editor note: ${p.text})` : "";
-  const todo = points.filter(p => !isOpen(p) && (p.topic === "pages" || p.topic === "features")).map(p => `  [ ] ${p.answer ?? p.quote}`);
+  const todo = points.filter(p => !isOpen(p) && (p.topic === "pages" || p.topic === "features")).map(p => `  [ ] ${p.answer ?? p.quote}${p.demo ? " [sample]" : ""}`);
   return ["PROJECT BRIEF", "",
     ...section("Confirmed in the request", "Confirmed", p => p.quote),
-    ...section("Confirmed by client answer", "Answered", p => `${p.answer}${p.quote ? ` (original wording: “${p.quote}”)` : ""}`),
+    ...section("Confirmed by client answer", "Answered", p => `${p.answer}${p.demo ? " [SAMPLE ANSWER, not from a real client]" : ""}${p.quote ? ` (original wording: “${p.quote}”)` : ""}`),
     ...section("Unclear", "Unclear", p => `${p.quote ? `“${p.quote}”` : "No source quote"}${p.conflict ? ` [${p.reason}]` : ""}${note(p)}`),
     ...section("To be confirmed", "Missing", p => `To be confirmed${note(p)}`),
     "DELIVERABLES CHECKLIST", ...(todo.length ? todo : ["  • Nothing confirmed yet"]), "",

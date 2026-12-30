@@ -1,6 +1,6 @@
 import { test, expect } from "vitest";
 import { readDraft } from "../lib/draft";
-import { verify, addMissing, questions, rulesOnly, locate, restore, clauses, scopeChecks, confirm, applyAnswer, editText, brief, Raw } from "../lib/core";
+import { verify, addMissing, questions, reopen, TOPICS, rulesOnly, locate, restore, clauses, scopeChecks, confirm, applyAnswer, editText, brief, Raw } from "../lib/core";
 const run = (quote: string, req: string, topic: Raw["topic"] = "features") => verify([{ topic, quote, label: "Confirmed", reason: "" }], req)[0];
 const req = "Need a simple site with a contact form. No online payment.";
 test("exact quote is confirmed", () => expect(run("contact form", req).label).toBe("Confirmed"));
@@ -9,7 +9,7 @@ test("vague and tentative wording is unclear", () => { for (const q of ["simple 
 test("negation stays in the evidence", () => expect(run("No online payment", req).text).toBe("No online payment"));
 test("punctuation and spacing differences still locate", () => expect(locate("I'll send photos", "Ok.  I’ll  send photos.")).not.toBeNull());
 test("conflicting deadlines are unclear", () => expect(verify(["5th", "9th"].map(q => ({ topic: "deadline", quote: q, label: "Confirmed", reason: "" }) as Raw), "Launch 5th. Or 9th.").every(p => p.label === "Unclear")).toBe(true));
-test("a broad statement closes no decision", () => { const r = "I need a website for my business"; expect(addMissing([run(r, r, "pages")]).filter(p => p.label === "Missing")).toHaveLength(9); });
+test("a broad statement closes no decision", () => { const r = "I need a website for my business"; expect(addMissing([run(r, r, "pages")]).filter(p => p.label === "Missing")).toHaveLength(10); });
 test("unsupported or edited points cannot be confirmed", () => { expect(confirm(run("gallery", req)).label).toBe("Unclear"); expect(confirm(editText(run("contact form", req), "payment page")).label).toBe("Unclear"); });
 test("answers are separate evidence", () => { const p = applyAnswer(run("simple site", req), "Plain white layout"); expect([p.label, p.quote, p.answer]).toEqual(["Answered", "simple site", "Plain white layout"]); });
 test("blank answer is ignored", () => expect(applyAnswer(run("simple site", req), "  ").label).toBe("Unclear"));
@@ -51,3 +51,9 @@ test("live bakery output: items split and Purpose listed once", () => {
   expect(p.filter(x => x.label === "Confirmed").map(x => [x.topic, x.quote])).toEqual([["pages", "menu page"], ["features", "contact form"]]);
   expect(p.filter(x => x.topic === "purpose")).toHaveLength(1);
   expect(p.some(x => x.id === "m-features")).toBe(false); });
+test("deadline ranks ahead of details", () => expect(TOPICS.indexOf("deadline")).toBeLessThan(TOPICS.indexOf("purpose")));
+test("photos do not settle written text", () => expect(addMissing([run("I'll send photos", "I'll send photos.", "content")]).some(p => p.id === "m-copy")).toBe(true));
+test("same date written differently is not a conflict", () => expect(rulesOnly("Launch by 5 January. The deadline is 5th January.").some(p => p.conflict)).toBe(false));
+test("sample answers are marked and history is kept", () => { const p = applyAnswer(run("simple site", req), "Demo", true);
+  expect(brief([p])).toContain("SAMPLE ANSWER"); expect(reopen(p).history).toEqual(["Demo [sample]"]);
+  expect(readDraft(JSON.stringify({ source: req, mode: "ai", points: [p] }))?.points[0].demo).toBe(true); });
