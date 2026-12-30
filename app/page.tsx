@@ -27,7 +27,7 @@ const NAMES: Record<Label, string> = {
 const SAMPLE =
   "Need a simple website for my bakery with a menu page and contact form. I'll send photos. No online payment. Need it ASAP.";
 
-// Fictional sample answers for the bakery demonstration.
+// All answers below are fictional demonstration examples.
 const SAMPLE_ANSWERS: Partial<Record<Topic, string>> = {
   pages:
     "The website should have a Home page, Menu page, About Us page and Contact page.",
@@ -45,7 +45,11 @@ const SAMPLE_ANSWERS: Partial<Record<Topic, string>> = {
     "Help local customers explore our bakery menu, discover our products and contact us.",
 
   content:
-    "I'll provide all the menu descriptions, prices, business information and contact details by 10 January 2027. I'll also send the photographs separately.",
+    "I'll provide the bakery photographs and images by 10 January 2027.",
+
+  // IMPORTANT: This is the missing fourth-question answer.
+  copy:
+    "I'll provide all the menu descriptions, prices and contact details by 10 January 2027. I'll also provide the business information needed for the website.",
 
   acceptance:
     "All pages should work properly on mobile and desktop, and the contact form should successfully deliver enquiries.",
@@ -72,7 +76,12 @@ export default function Home() {
   const [hl, setHl] = useState<Point | null>(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // Stores answer input for each question.
   const [answers, setAnswers] = useState<Record<string, string>>({});
+
+  // Tracks whether an entered answer came from the demo.
+  const [demoAnswers, setDemoAnswers] = useState<Record<string, boolean>>({});
 
   // Restore saved draft.
   useEffect(() => {
@@ -113,7 +122,7 @@ export default function Home() {
         );
       }
     } catch {
-      // Ignore storage errors.
+      // Storage may be unavailable or full.
     }
   }, [source, points, mode]);
 
@@ -142,6 +151,7 @@ export default function Home() {
       setWhy(d.why || "");
       setSource(text.trim());
       setAnswers({});
+      setDemoAnswers({});
       setHl(null);
 
     } catch (e) {
@@ -183,6 +193,7 @@ export default function Home() {
     ) return;
 
     setAnswers({});
+    setDemoAnswers({});
     setHl(null);
     setMsg("");
     setText("");
@@ -197,30 +208,46 @@ export default function Home() {
     }
   };
 
-  // Completion statistics.
   const done = points.filter(p => !isOpen(p)).length;
   const qs = questions(points);
 
-  // Only show sample answers for the original bakery demo.
+  // Sample answers are available only for the original demo request.
   const isSampleRequest = source.trim() === SAMPLE.trim();
 
-  // Fill a sample answer without confirming it.
-  function showSampleAnswer(id: string, answer: string) {
+  // Show a fictional sample answer.
+  function showSampleAnswer(id: string, topic: Topic) {
+    const sampleAnswer = SAMPLE_ANSWERS[topic];
+
+    if (!sampleAnswer) return;
+
     setAnswers(prev => ({
       ...prev,
-      [id]: answer
+      [id]: sampleAnswer
+    }));
+
+    setDemoAnswers(prev => ({
+      ...prev,
+      [id]: true
     }));
   }
 
-  // Apply an answer to its corresponding requirement.
+  // Apply answer to its corresponding requirement.
   function applyClientAnswer(id: string) {
     const answer = answers[id]?.trim();
 
     if (!answer) return;
 
-    update(id, p => applyAnswer(p, answer));
+    const isDemo = !!demoAnswers[id];
+
+    update(id, p => applyAnswer(p, answer, isDemo));
 
     setAnswers(prev => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+
+    setDemoAnswers(prev => {
       const next = { ...prev };
       delete next[id];
       return next;
@@ -259,16 +286,11 @@ export default function Home() {
         Try a sample
       </button>
 
-      <button
-        className="alt"
-        onClick={clear}
-      >
+      <button className="alt" onClick={clear}>
         Clear
       </button>
 
-      <small>
-        {text.length}/4000 (minimum 10)
-      </small>
+      <small>{text.length}/4000 (minimum 10)</small>
 
       <p role="status">
         {busy
@@ -359,6 +381,12 @@ export default function Home() {
 
                         <b>{TITLES[p.topic]}</b>{" "}
 
+                        {p.demo && (
+                          <small className="note">
+                            (sample answer – fictional)
+                          </small>
+                        )}
+
                         {p.edited && (
                           <small>(edited by you)</small>
                         )}
@@ -379,7 +407,7 @@ export default function Home() {
                                 ? `Request: “${p.quote}”. `
                                 : ""}
                               {p.answer
-                                ? `Client answer: “${p.answer}”. `
+                                ? `${p.demo ? "Sample answer" : "Client answer"}: “${p.answer}”. `
                                 : p.reason}
                             </small>
                           </p>
@@ -425,6 +453,7 @@ export default function Home() {
                                 update(p.id, x => ({
                                   ...x,
                                   answer: undefined,
+                                  demo: false,
                                   label: x.quote
                                     ? "Unclear"
                                     : "Missing"
@@ -474,12 +503,17 @@ export default function Home() {
                                 aria-label={`Client answer for ${p.topic}`}
                                 placeholder="Client's answer"
                                 value={answers[p.id] || ""}
-                                onChange={e =>
+                                onChange={e => {
                                   setAnswers(prev => ({
                                     ...prev,
                                     [p.id]: e.target.value
-                                  }))
-                                }
+                                  }));
+
+                                  setDemoAnswers(prev => ({
+                                    ...prev,
+                                    [p.id]: false
+                                  }));
+                                }}
                               />
 
                               <button
@@ -506,8 +540,8 @@ export default function Home() {
             <p className="note">
               <small>
                 Demo mode: Sample answers are fictional examples,
-                not actual client responses. Click Apply to
-                demonstrate how client answers update the brief.
+                not actual client responses. Applying them marks
+                them as sample answers in the generated brief.
               </small>
             </p>
           )}
@@ -516,8 +550,7 @@ export default function Home() {
             {qs.map(q => {
               const point = points.find(p => p.id === q.id);
 
-              // Each question receives a sample answer based on
-              // its actual requirement topic.
+              // This now includes the separate "copy" topic.
               const sampleAnswer = point
                 ? SAMPLE_ANSWERS[point.topic]
                 : undefined;
@@ -539,12 +572,19 @@ export default function Home() {
                       aria-label={`Answer: ${q.q}`}
                       placeholder="Client's answer"
                       value={answers[q.id] || ""}
-                      onChange={e =>
+                      onChange={e => {
                         setAnswers(prev => ({
                           ...prev,
                           [q.id]: e.target.value
-                        }))
-                      }
+                        }));
+
+                        // Manual typing means it is no longer
+                        // the prefilled fictional sample.
+                        setDemoAnswers(prev => ({
+                          ...prev,
+                          [q.id]: false
+                        }));
+                      }}
                     />
 
                     <button
@@ -563,7 +603,10 @@ export default function Home() {
                       className="alt"
                       type="button"
                       onClick={() =>
-                        showSampleAnswer(q.id, sampleAnswer)
+                        point && showSampleAnswer(
+                          q.id,
+                          point.topic
+                        )
                       }
                     >
                       Show sample answer
