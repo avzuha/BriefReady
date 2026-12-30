@@ -1,6 +1,4 @@
-
 "use client";
-
 import { useEffect, useState } from "react";
 import { readDraft } from "../lib/draft";
 import {
@@ -29,14 +27,13 @@ const NAMES: Record<Label, string> = {
 const SAMPLE =
   "Need a simple website for my bakery with a menu page and contact form. I'll send photos. No online payment. Need it ASAP.";
 
-// Fictional answers for the bakery demonstration.
-// These are examples, NOT actual client confirmations.
+// Fictional sample answers for the bakery demonstration.
 const SAMPLE_ANSWERS: Partial<Record<Topic, string>> = {
   pages:
     "The website should have a Home page, Menu page, About Us page and Contact page.",
 
   features:
-    "Visitors should be able to view the menu, see our bakery photos and send an enquiry through the contact form.",
+    "Visitors should be able to view the menu, browse bakery photos and send an enquiry through the contact form.",
 
   constraint:
     "Yes, this is a firm limit. Do not include online payments, checkout or online ordering.",
@@ -48,19 +45,22 @@ const SAMPLE_ANSWERS: Partial<Record<Topic, string>> = {
     "Help local customers explore our bakery menu, discover our products and contact us.",
 
   content:
-    "I'll provide the menu descriptions, prices and business information. I'll send the photographs separately.",
+    "I'll provide all the menu descriptions, prices, business information and contact details by 10 January 2027. I'll also send the photographs separately.",
 
   acceptance:
     "All pages should work properly on mobile and desktop, and the contact form should successfully deliver enquiries.",
 
   approval:
-    "I will personally review the website and approve it before launch.",
+    "I will personally review and approve the website before it goes live.",
 
   hosting:
     "Please recommend a suitable hosting provider and help me connect my domain.",
 
   budget:
-    "My approximate budget is ₹15,000."
+    "My approximate budget is ₹15,000.",
+
+  other:
+    "Please keep the website simple, easy to navigate and suitable for local bakery customers."
 };
 
 export default function Home() {
@@ -74,6 +74,7 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
 
+  // Restore saved draft.
   useEffect(() => {
     try {
       const saved = localStorage.getItem("br3");
@@ -95,12 +96,14 @@ export default function Home() {
     }
   }, []);
 
+  // Scroll to highlighted evidence.
   useEffect(() => {
     document.querySelector("mark")?.scrollIntoView({
       block: "nearest"
     });
   }, [hl]);
 
+  // Save draft.
   useEffect(() => {
     try {
       if (source) {
@@ -110,10 +113,11 @@ export default function Home() {
         );
       }
     } catch {
-      // Storage may be unavailable or full.
+      // Ignore storage errors.
     }
   }, [source, points, mode]);
 
+  // Analyse request.
   async function analyze() {
     setBusy(true);
     setMsg("");
@@ -139,6 +143,7 @@ export default function Home() {
       setSource(text.trim());
       setAnswers({});
       setHl(null);
+
     } catch (e) {
       setMsg(
         e instanceof Error
@@ -150,6 +155,7 @@ export default function Home() {
     }
   }
 
+  // Update a requirement.
   const update = (
     id: string,
     change: (p: Point) => Point
@@ -159,6 +165,7 @@ export default function Home() {
     );
   };
 
+  // Copy text.
   const copy = async (s: string) => {
     try {
       await navigator.clipboard.writeText(s);
@@ -168,6 +175,7 @@ export default function Home() {
     }
   };
 
+  // Clear project.
   const clear = () => {
     if (
       source &&
@@ -189,23 +197,22 @@ export default function Home() {
     }
   };
 
+  // Completion statistics.
   const done = points.filter(p => !isOpen(p)).length;
   const qs = questions(points);
 
-  // Sample answers are only available for the original demo request.
+  // Only show sample answers for the original bakery demo.
   const isSampleRequest = source.trim() === SAMPLE.trim();
 
-  function showSampleAnswer(id: string, topic: Topic) {
-    const sampleAnswer = SAMPLE_ANSWERS[topic];
-
-    if (!sampleAnswer) return;
-
+  // Fill a sample answer without confirming it.
+  function showSampleAnswer(id: string, answer: string) {
     setAnswers(prev => ({
       ...prev,
-      [id]: sampleAnswer
+      [id]: answer
     }));
   }
 
+  // Apply an answer to its corresponding requirement.
   function applyClientAnswer(id: string) {
     const answer = answers[id]?.trim();
 
@@ -213,7 +220,6 @@ export default function Home() {
 
     update(id, p => applyAnswer(p, answer));
 
-    // Clear the input after applying.
     setAnswers(prev => {
       const next = { ...prev };
       delete next[id];
@@ -229,6 +235,7 @@ export default function Home() {
         No quote, no confirmation. Turn a vague request into a clear brief.
       </p>
 
+      {/* INPUT */}
       <textarea
         aria-label="Project request"
         rows={5}
@@ -252,11 +259,16 @@ export default function Home() {
         Try a sample
       </button>
 
-      <button className="alt" onClick={clear}>
+      <button
+        className="alt"
+        onClick={clear}
+      >
         Clear
       </button>
 
-      <small>{text.length}/4000 (minimum 10)</small>
+      <small>
+        {text.length}/4000 (minimum 10)
+      </small>
 
       <p role="status">
         {busy
@@ -266,6 +278,7 @@ export default function Home() {
 
       {points.length > 0 && (
         <>
+          {/* ANALYSIS MODE */}
           {mode === "rules" && (
             <p className="warn">
               Limited review: {why} Only keyword rules ran,
@@ -281,6 +294,7 @@ export default function Home() {
             </p>
           )}
 
+          {/* STATISTICS */}
           <div className="stats">
             {(Object.keys(NAMES) as Label[]).map(l => (
               <div key={l} className={l}>
@@ -304,6 +318,7 @@ export default function Home() {
           </small>
 
           <div className="cols">
+
             {/* ORIGINAL REQUEST */}
             <section className="stick">
               <h2>Original request</h2>
@@ -341,6 +356,7 @@ export default function Home() {
                     .filter(p => p.label === l)
                     .map(p => (
                       <article key={p.id} className={l}>
+
                         <b>{TITLES[p.topic]}</b>{" "}
 
                         {p.edited && (
@@ -450,6 +466,7 @@ export default function Home() {
                           </small>
                         )}
 
+                        {/* ANSWER FOR NON-TOP REQUIREMENTS */}
                         {isOpen(p) &&
                           !qs.some(q => q.id === p.id) && (
                             <div>
@@ -488,10 +505,9 @@ export default function Home() {
           {isSampleRequest && (
             <p className="note">
               <small>
-                Demo mode: Show sample answer fills in a fictional
-                example response. These are not real client
-                confirmations. Click Apply only when demonstrating
-                the answer workflow.
+                Demo mode: Sample answers are fictional examples,
+                not actual client responses. Click Apply to
+                demonstrate how client answers update the brief.
               </small>
             </p>
           )}
@@ -499,12 +515,16 @@ export default function Home() {
           <ol>
             {qs.map(q => {
               const point = points.find(p => p.id === q.id);
+
+              // Each question receives a sample answer based on
+              // its actual requirement topic.
               const sampleAnswer = point
                 ? SAMPLE_ANSWERS[point.topic]
                 : undefined;
 
               return (
                 <li key={q.id}>
+
                   <b className={q.priority}>
                     {q.priority}
                   </b>{" "}
@@ -513,6 +533,7 @@ export default function Home() {
 
                   <small>({q.why})</small>
 
+                  {/* ANSWER INPUT */}
                   <div className="ans">
                     <input
                       aria-label={`Answer: ${q.q}`}
@@ -528,23 +549,27 @@ export default function Home() {
 
                     <button
                       disabled={!answers[q.id]?.trim()}
-                      onClick={() => applyClientAnswer(q.id)}
+                      onClick={() =>
+                        applyClientAnswer(q.id)
+                      }
                     >
                       Apply
                     </button>
                   </div>
 
+                  {/* SAMPLE ANSWER BUTTON */}
                   {isSampleRequest && sampleAnswer && (
                     <button
                       className="alt"
                       type="button"
                       onClick={() =>
-                        point && showSampleAnswer(q.id, point.topic)
+                        showSampleAnswer(q.id, sampleAnswer)
                       }
                     >
                       Show sample answer
                     </button>
                   )}
+
                 </li>
               );
             })}
@@ -587,9 +612,9 @@ export default function Home() {
           <button onClick={() => copy(brief(points))}>
             Copy brief
           </button>
+
         </>
       )}
     </main>
   );
 }
-
