@@ -15,7 +15,4 @@ No accounts or database; drafts stay in the browser. Request text goes to Groq. 
 A real quote can still be misread, so review every point. The rate limit is per server instance.
 
 ## Tools
-Next.js, TypeScript, Zod, Vitest, Groq, Vercel. Built with AI assistance (Claude).
-
-## Contribution
-Solo project: [your name].
+Next.js, TypeScript, Zod, Vitest, Groq, Vercel.
